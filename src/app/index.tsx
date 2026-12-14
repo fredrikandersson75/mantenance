@@ -1,42 +1,94 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import Constants from 'expo-constants';
+import { Image } from 'expo-image';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { Image } from 'expo-image';
 
-function getDevMenuHint() {
+const MAINTENANCE_CASES_PATH = '/api/maintenance-cases?sort=date&order=asc';
+const API_PORT = 5034;
+
+function getMaintenanceCasesUrl() {
   if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
+    return MAINTENANCE_CASES_PATH;
   }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
+
+  const devServerHost = Constants.expoConfig?.hostUri?.split(':')[0];
+  const apiHost = devServerHost ? devServerHost : 'localhost';
+  return `http://${apiHost}:${API_PORT}${MAINTENANCE_CASES_PATH}`;
+}
+
+type MaintenanceCase = {
+  id: number;
+  name: string;
+  date: string;
+  description: string;
+  address: string;
+};
+
+function formatCaseDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
+
+  return date.toLocaleString('sv-SE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
 }
 
 export default function HomeScreen() {
+  const [cases, setCases] = useState<MaintenanceCase[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadCases = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+
+    try {
+      const response = await fetch(getMaintenanceCasesUrl());
+      if (!response.ok) {
+        throw new Error(`Request failed (${response.status})`);
+      }
+
+      const data = (await response.json()) as MaintenanceCase[];
+      setCases(data);
+    } catch {
+      setError('Could not load maintenance issues.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCases();
+  }, [loadCases]);
+
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ThemedView style={styles.heroSection}>
           <Image style={styles.glow} source={require('@/assets/images/Aura2.png')} />
           <ThemedText type="title" style={styles.title}>
-            Welcome to CHARGE AMPS Maintenance
+            CHARGE AMPS Maintenance
           </ThemedText>
         </ThemedView>
 
@@ -44,17 +96,36 @@ export default function HomeScreen() {
           Maintenance Issues
         </ThemedText>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+        {loading ? (
+          <ActivityIndicator style={styles.status} />
+        ) : error ? (
+          <ThemedText style={styles.status}>{error}</ThemedText>
+        ) : (
+          <FlatList
+            data={cases}
+            keyExtractor={(item) => String(item.id)}
+            style={styles.list}
+            contentContainerStyle={styles.listContent}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={() => void loadCases(true)} />
+            }
+            ListEmptyComponent={
+              <ThemedText style={styles.status}>No maintenance issues.</ThemedText>
+            }
+            renderItem={({ item }) => (
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <ThemedText type="smallBold">{item.name}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {formatCaseDate(item.date)}
+                </ThemedText>
+                <ThemedText type="small">{item.address}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {item.description}
+                </ThemedText>
+              </ThemedView>
+            )}
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        )}
 
         {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
@@ -79,26 +150,38 @@ const styles = StyleSheet.create({
   heroSection: {
     alignItems: 'center',
     justifyContent: 'center',
-    flex: 1,
     paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    gap: Spacing.two,
   },
   title: {
     textAlign: 'center',
+    fontSize: 32,
+    lineHeight: 36,
   },
   code: {
     textTransform: 'uppercase',
+    alignSelf: 'flex-start',
   },
-  stepContainer: {
-    gap: Spacing.three,
+  list: {
     alignSelf: 'stretch',
+    flex: 1,
+  },
+  listContent: {
+    gap: Spacing.three,
+    paddingBottom: Spacing.three,
+  },
+  card: {
+    gap: Spacing.one,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
+    paddingVertical: Spacing.three,
     borderRadius: Spacing.four,
   },
+  status: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+  },
   glow: {
-    width: 201,
-    height: 201,
-    //position: 'absolute',
+    width: 96,
+    height: 96,
   },
 });

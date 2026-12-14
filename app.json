@@ -8,7 +8,13 @@
     "scheme": "mantenance",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "Appen hämtar underhållsärenden från utvecklingsdatorn i det lokala nätverket."
+      }
     },
     "android": {
       "adaptiveIcon": {
