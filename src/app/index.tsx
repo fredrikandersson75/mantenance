@@ -1,58 +1,32 @@
-import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Platform,
+  Pressable,
   RefreshControl,
   StyleSheet,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MaintenanceCaseModal } from '@/components/maintenance-case-modal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-const MAINTENANCE_CASES_PATH = '/api/maintenance-cases?sort=date&order=asc';
-const API_PORT = 5034;
-
-function getMaintenanceCasesUrl() {
-  if (Platform.OS === 'web') {
-    return MAINTENANCE_CASES_PATH;
-  }
-
-  const devServerHost = Constants.expoConfig?.hostUri?.split(':')[0];
-  const apiHost = devServerHost ? devServerHost : 'localhost';
-  return `http://${apiHost}:${API_PORT}${MAINTENANCE_CASES_PATH}`;
-}
-
-type MaintenanceCase = {
-  id: number;
-  name: string;
-  date: string;
-  description: string;
-  address: string;
-};
-
-function formatCaseDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return date.toLocaleString('sv-SE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
+import {
+  formatCaseDate,
+  getMaintenanceCasesUrl,
+  type MaintenanceCase,
+} from '@/lib/maintenance-api';
 
 export default function HomeScreen() {
   const [cases, setCases] = useState<MaintenanceCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedCase, setSelectedCase] = useState<MaintenanceCase | null>(null);
 
   const loadCases = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -113,19 +87,41 @@ export default function HomeScreen() {
               <ThemedText style={styles.status}>No maintenance issues.</ThemedText>
             }
             renderItem={({ item }) => (
-              <ThemedView type="backgroundElement" style={styles.card}>
-                <ThemedText type="smallBold">{item.name}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {formatCaseDate(item.date)}
-                </ThemedText>
-                <ThemedText type="small">{item.address}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {item.description}
-                </ThemedText>
-              </ThemedView>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setSelectedCase(item)}
+                style={({ pressed }) => [pressed && styles.cardPressed]}>
+                <ThemedView type="backgroundElement" style={styles.card}>
+                  <ThemedText type="smallBold">{item.name}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {formatCaseDate(item.date)}
+                  </ThemedText>
+                  <ThemedText type="small">{item.address}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {item.description}
+                  </ThemedText>
+                </ThemedView>
+              </Pressable>
             )}
           />
         )}
+
+        <MaintenanceCaseModal
+          maintenanceCase={selectedCase}
+          onClose={() => setSelectedCase(null)}
+          onSaved={(updated) => {
+            setCases((current) =>
+              current
+                .map((item) => (item.id === updated.id ? updated : item))
+                .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
+            );
+            setSelectedCase(null);
+          }}
+          onDeleted={(id) => {
+            setCases((current) => current.filter((item) => item.id !== id));
+            setSelectedCase(null);
+          }}
+        />
 
         {Platform.OS === 'web' && <WebBadge />}
       </SafeAreaView>
@@ -175,6 +171,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
     borderRadius: Spacing.four,
+  },
+  cardPressed: {
+    opacity: 0.7,
   },
   status: {
     alignSelf: 'stretch',
