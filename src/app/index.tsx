@@ -7,6 +7,7 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,6 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   formatCaseDate,
   getMaintenanceCasesUrl,
+  matchesSearch,
   type MaintenanceCase,
 } from '@/lib/maintenance-api';
 
@@ -34,6 +36,9 @@ export default function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [selectedCase, setSelectedCase] = useState<MaintenanceCase | null>(null);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const filteredCases = cases.filter((item) => matchesSearch(item, search));
 
   const loadCases = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -69,7 +74,7 @@ export default function HomeScreen() {
         <ThemedView style={styles.heroSection}>
           <Image style={styles.glow} source={require('@/assets/images/Aura2.png')} />
           <ThemedText type="title" style={styles.title}>
-            CHARGE AMPS Maintenance
+            CHARGE AMPS
           </ThemedText>
         </ThemedView>
 
@@ -77,21 +82,41 @@ export default function HomeScreen() {
           Maintenance Issues
         </ThemedText>
 
+        <TextInput
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Filtrera på namn, datum, adress eller beskrivning"
+          placeholderTextColor={theme.textSecondary}
+          accessibilityLabel="Filtrera ärenden"
+          autoCapitalize="none"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          returnKeyType="search"
+          style={[
+            styles.searchInput,
+            { color: theme.text, backgroundColor: theme.backgroundElement },
+          ]}
+        />
+
         {loading ? (
           <ActivityIndicator style={styles.status} />
         ) : error ? (
           <ThemedText style={styles.status}>{error}</ThemedText>
         ) : (
           <FlatList
-            data={cases}
+            data={filteredCases}
             keyExtractor={(item) => String(item.id)}
             style={styles.list}
             contentContainerStyle={styles.listContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={() => void loadCases(true)} />
             }
             ListEmptyComponent={
-              <ThemedText style={styles.status}>No maintenance issues.</ThemedText>
+              <ThemedText style={styles.status}>
+                {cases.length === 0 ? 'No maintenance issues.' : 'Inga ärenden matchar sökningen.'}
+              </ThemedText>
             }
             renderItem={({ item }) => (
               <Pressable
@@ -187,6 +212,14 @@ const styles = StyleSheet.create({
   code: {
     textTransform: 'uppercase',
     alignSelf: 'flex-start',
+  },
+  searchInput: {
+    alignSelf: 'stretch',
+    minHeight: 44,
+    borderRadius: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    fontSize: 16,
   },
   list: {
     alignSelf: 'stretch',

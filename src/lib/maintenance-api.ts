@@ -45,6 +45,27 @@ export function formatCaseDate(value: string) {
   });
 }
 
+export function matchesSearch(maintenanceCase: MaintenanceCase, query: string) {
+  const terms = query.toLocaleLowerCase('sv-SE').split(/\s+/).filter(Boolean);
+  if (terms.length === 0) {
+    return true;
+  }
+
+  const haystack = [
+    String(maintenanceCase.id),
+    maintenanceCase.name,
+    maintenanceCase.address,
+    maintenanceCase.description,
+    maintenanceCase.date,
+    formatCaseDate(maintenanceCase.date),
+    toDateInputValue(maintenanceCase.date),
+  ]
+    .join('\n')
+    .toLocaleLowerCase('sv-SE');
+
+  return terms.every((term) => haystack.includes(term));
+}
+
 export function toDateInputValue(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
