@@ -21,8 +21,12 @@ function getApiOrigin() {
   return `http://${apiHost}:${API_PORT}`;
 }
 
+export function getMaintenanceCasesCollectionUrl() {
+  return `${getApiOrigin()}/api/maintenance-cases`;
+}
+
 export function getMaintenanceCasesUrl() {
-  return `${getApiOrigin()}/api/maintenance-cases?sort=date&order=asc`;
+  return `${getMaintenanceCasesCollectionUrl()}?sort=date&order=asc`;
 }
 
 export function getMaintenanceCaseUrl(id: number) {

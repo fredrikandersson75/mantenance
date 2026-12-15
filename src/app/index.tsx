@@ -15,18 +15,25 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { WebBadge } from '@/components/web-badge';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import {
   formatCaseDate,
   getMaintenanceCasesUrl,
   type MaintenanceCase,
 } from '@/lib/maintenance-api';
 
+function sortByDate(items: MaintenanceCase[]) {
+  return [...items].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+}
+
 export default function HomeScreen() {
+  const theme = useTheme();
   const [cases, setCases] = useState<MaintenanceCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedCase, setSelectedCase] = useState<MaintenanceCase | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const loadCases = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -89,7 +96,10 @@ export default function HomeScreen() {
             renderItem={({ item }) => (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setSelectedCase(item)}
+                onPress={() => {
+                  setCreating(false);
+                  setSelectedCase(item);
+                }}
                 style={({ pressed }) => [pressed && styles.cardPressed]}>
                 <ThemedView type="backgroundElement" style={styles.card}>
                   <ThemedText type="smallBold">{item.name}</ThemedText>
@@ -106,20 +116,40 @@ export default function HomeScreen() {
           />
         )}
 
+        <Pressable
+          accessibilityRole="button"
+          style={[styles.createButton, { backgroundColor: theme.text }]}
+          onPress={() => {
+            setSelectedCase(null);
+            setCreating(true);
+          }}>
+          <ThemedText type="smallBold" style={{ color: theme.background }}>
+            Nytt ärende
+          </ThemedText>
+        </Pressable>
+
         <MaintenanceCaseModal
           maintenanceCase={selectedCase}
-          onClose={() => setSelectedCase(null)}
-          onSaved={(updated) => {
+          creating={creating}
+          onClose={() => {
+            setSelectedCase(null);
+            setCreating(false);
+          }}
+          onSaved={(saved) => {
             setCases((current) =>
-              current
-                .map((item) => (item.id === updated.id ? updated : item))
-                .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
+              sortByDate(
+                current.some((item) => item.id === saved.id)
+                  ? current.map((item) => (item.id === saved.id ? saved : item))
+                  : [...current, saved],
+              ),
             );
             setSelectedCase(null);
+            setCreating(false);
           }}
           onDeleted={(id) => {
             setCases((current) => current.filter((item) => item.id !== id));
             setSelectedCase(null);
+            setCreating(false);
           }}
         />
 
@@ -174,6 +204,13 @@ const styles = StyleSheet.create({
   },
   cardPressed: {
     opacity: 0.7,
+  },
+  createButton: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+    borderRadius: Spacing.three,
   },
   status: {
     alignSelf: 'stretch',

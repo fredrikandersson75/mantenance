@@ -16,6 +16,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   getMaintenanceCaseUrl,
+  getMaintenanceCasesCollectionUrl,
   parseDateInput,
   toDateInputValue,
   type MaintenanceCase,
@@ -23,6 +24,7 @@ import {
 
 type MaintenanceCaseModalProps = {
   maintenanceCase: MaintenanceCase | null;
+  creating: boolean;
   onClose: () => void;
   onSaved: (updated: MaintenanceCase) => void;
   onDeleted: (id: number) => void;
@@ -30,6 +32,7 @@ type MaintenanceCaseModalProps = {
 
 export function MaintenanceCaseModal({
   maintenanceCase,
+  creating,
   onClose,
   onSaved,
   onDeleted,
@@ -45,27 +48,29 @@ export function MaintenanceCaseModal({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
-    if (!maintenanceCase) {
+    if (!maintenanceCase && !creating) {
       setSaving(false);
       setDeleting(false);
       setConfirmingDelete(false);
       return;
     }
 
-    setName(maintenanceCase.name);
-    setDate(toDateInputValue(maintenanceCase.date));
-    setAddress(maintenanceCase.address);
-    setDescription(maintenanceCase.description);
+    setName(maintenanceCase?.name ?? '');
+    setDate(maintenanceCase ? toDateInputValue(maintenanceCase.date) : '');
+    setAddress(maintenanceCase?.address ?? '');
+    setDescription(maintenanceCase?.description ?? '');
     setFormError(null);
     setSaving(false);
     setDeleting(false);
     setConfirmingDelete(false);
-  }, [maintenanceCase]);
+  }, [maintenanceCase, creating]);
 
   const busy = saving || deleting;
 
+  const isNew = creating && !maintenanceCase;
+
   async function save() {
-    if (!maintenanceCase) {
+    if (!maintenanceCase && !creating) {
       return;
     }
 
@@ -83,16 +88,21 @@ export function MaintenanceCaseModal({
     setFormError(null);
 
     try {
-      const response = await fetch(getMaintenanceCaseUrl(maintenanceCase.id), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: trimmedName,
-          date: parsedDate,
-          description: trimmedDescription,
-          address: trimmedAddress,
-        }),
-      });
+      const response = await fetch(
+        maintenanceCase
+          ? getMaintenanceCaseUrl(maintenanceCase.id)
+          : getMaintenanceCasesCollectionUrl(),
+        {
+          method: maintenanceCase ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: trimmedName,
+            date: parsedDate,
+            description: trimmedDescription,
+            address: trimmedAddress,
+          }),
+        },
+      );
 
       if (!response.ok) {
         throw new Error(`Request failed (${response.status})`);
@@ -132,9 +142,9 @@ export function MaintenanceCaseModal({
 
   return (
     <Modal
-      visible={maintenanceCase !== null}
+      visible={maintenanceCase !== null || creating}
       transparent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={() => {
         if (!busy) {
           onClose();
@@ -154,7 +164,7 @@ export function MaintenanceCaseModal({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.sheetContent}>
             <ThemedText type="subtitle" style={styles.heading}>
-              Redigera ärende
+              {isNew ? 'Nytt ärende' : 'Redigera ärende'}
             </ThemedText>
 
             <Field label="Namn">
@@ -220,7 +230,7 @@ export function MaintenanceCaseModal({
               )}
             </Pressable>
 
-            {confirmingDelete ? (
+            {isNew ? null : confirmingDelete ? (
               <ThemedView type="backgroundElement" style={styles.confirmRow}>
                 <ThemedText type="small">Ta bort ärendet?</ThemedText>
                 <ThemedView style={styles.confirmActions}>
